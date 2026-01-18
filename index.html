@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kniffel Pro</title>
+    <style>
+        :root { --p: #2c3e50; --s: #34495e; --a: #e74c3c; --h: #3498db; --bg: #f5f7fa; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); display: flex; flex-direction: column; align-items: center; padding: 10px; margin: 0; }
+        #setup-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: white; padding: 25px; border-radius: 15px; text-align: center; width: 80%; }
+        input { padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; width: 90%; font-size: 16px; }
+        .game-container { max-width: 500px; width: 100%; background: white; padding: 10px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .dice-container { display: flex; justify-content: center; gap: 8px; margin: 15px 0; }
+        .die { width: 50px; height: 50px; background: white; border-radius: 10px; border: 2px solid #ddd; display: flex; justify-content: center; align-items: center; font-size: 24px; box-shadow: 0 3px 5px rgba(0,0,0,0.1); }
+        .die.held { border-color: var(--a); background: #fff5f5; }
+        button { background: var(--p); color: white; border: none; padding: 12px; border-radius: 20px; width: 100%; font-size: 18px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        .cat { text-align: left; font-weight: bold; background: #f9f9f9; width: 50%; }
+        .rule { display: block; font-weight: normal; font-size: 10px; color: #777; }
+        .score { height: 25px; cursor: pointer; }
+        .score.filled { background: #eef2f7; color: var(--p); font-weight: bold; }
+        .score.pot { color: var(--a); opacity: 0.4; }
+        .total { background: var(--s); color: white; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="setup-modal">
+        <div class="modal-content">
+            <h2>Kniffel Setup</h2>
+            <input type="text" id="p1i" placeholder="Spieler 1">
+            <input type="text" id="p2i" placeholder="Spieler 2">
+            <button onclick="start()">Starten</button>
+        </div>
+    </div>
+    <div class="game-container">
+        <div id="status" style="text-align:center; margin-bottom:10px; font-weight:bold;"></div>
+        <div class="dice-container" id="d-box">
+            <div class="die" id="d0" onclick="t(0)"></div>
+            <div class="die" id="d1" onclick="t(1)"></div>
+            <div class="die" id="d2" onclick="t(2)"></div>
+            <div class="die" id="d3" onclick="t(3)"></div>
+            <div class="die" id="d4" onclick="t(4)"></div>
+        </div>
+        <button id="rb" onclick="roll()">Würfeln (3)</button>
+        <table>
+            <thead><tr><th>Kategorie</th><th id="n1">S1</th><th id="n2">S2</th></tr></thead>
+            <tbody id="bt"></tbody>
+        </table>
+    </div>
+    <script>
+        let p=["S1","S2"], cp=0, r=3, v=[1,1,1,1,1], h=[0,0,0,0,0], s=[{},{}];
+        const cats=[
+            {id:'1',n:'Einer',r:'Nur 1er'}, {id:'2',n:'Zweier',r:'Nur 2er'}, {id:'3',n:'Dreier',r:'Nur 3er'},
+            {id:'4',n:'Vierer',r:'Nur 4er'}, {id:'5',n:'Fünfer',r:'Nur 5er'}, {id:'6',n:'Sechser',r:'Nur 6er'},
+            {id:'b',n:'Bonus',r:'35 Pkt bei >62', t:'s'},
+            {id:'1p',n:'1 Paar',r:'Nur das Paar'}, {id:'2p',n:'2 Paare',r:'Beide Paare'},
+            {id:'3k',n:'Drei Gleiche',r:'Nur die 3'}, {id:'4k',n:'Vier Gleiche',r:'Nur die 4'},
+            {id:'fh',n:'Full House',r:'20 Pkt'}, {id:'ss',n:'Kl. Straße',r:'15 Pkt'},
+            {id:'ls',n:'Gr. Straße',r:'20 Pkt'}, {id:'ya',n:'Kniffel',r:'50 Pkt'},
+            {id:'ch',n:'Chance',r:'Alle Augen'}, {id:'tt',n:'TOTAL',t:'s'}
+        ];
+        function start(){
+            p=[document.getElementById('p1i').value||"S1", document.getElementById('p2i').value||"S2"];
+            document.getElementById('n1').innerText=p[0]; document.getElementById('n2').innerText=p[1];
+            document.getElementById('setup-modal').style.display='none';
+            upd();
+        }
+        function roll(){
+            if(r<=0) return; r--;
+            for(let i=0;i<5;i++) if(!h[i]) v[i]=Math.floor(Math.random()*6)+1;
+            upd();
+        }
+        function t(i){ if(r<3){ h[i]=!h[i]; document.getElementById('d'+i).className=h[i]?'die held':'die'; } }
+        function calc(id, vals){
+            let c={}; vals.forEach(x=>c[x]=(c[x]||0)+1);
+            let sum=vals.reduce((a,b)=>a+b,0), sk=Object.keys(c).map(Number).sort((a,b)=>b-a);
+            if(!isNaN(id)) return (c[id]||0)*id;
+            if(id==='1p') { for(let k of sk) if(c[k]>=2) return k*2; return 0; }
+            if(id==='2p') { let pr=sk.filter(k=>c[k]>=2); return pr.length>=2?pr[0]*2+pr[1]*2:(c[pr[0]]>=4?pr[0]*4:0); }
+            if(id==='3k') { for(let k of sk) if(c[k]>=3) return k*3; return 0; }
+            if(id==='4k') { for(let k of sk) if(c[k]>=4) return k*4; return 0; }
+            if(id==='fh') return (Object.values(c).includes(3)&&Object.values(c).includes(2))||Object.values(c).includes(5)?20:0;
+            if(id==='ss') return isStr(vals,4)?15:0; if(id==='ls') return isStr(vals,5)?20:0;
+            if(id==='ya') return Object.values(c).includes(5)?50:0; if(id==='ch') return sum;
+            return 0;
+        }
+        function isStr(v,l){ let s=[...new Set(v)].sort(), c=1, m=1; for(let i=0;i<s.length-1;i++){ if(s[i+1]===s[i]+1)c++; else c=1; m=Math.max(m,c); } return m>=l; }
+        function sel(id){
+            if(r===3 || s[cp][id]!==undefined) return;
+            s[cp][id]=calc(id, v); r=3; h=[0,0,0,0,0]; cp=cp===0?1:0;
+            document.querySelectorAll('.die').forEach(d=>d.className='die');
+            upd();
+        }
+        function upd(){
+            document.getElementById('status').innerText=`Am Zug: ${p[cp]}`;
+            document.getElementById('rb').innerText=`Würfeln (${r})`;
+            document.getElementById('rb').disabled=(r===0);
+            for(let i=0;i<5;i++) document.getElementById('d'+i).innerText=v[i];
+            let html="";
+            cats.forEach(c=>{
+                html+=`<tr class="${c.t?'total':''}"> <td class="cat">${c.n}<span class="rule">${c.r}</span></td>`;
+                for(let i=0;i<2;i++){
+                    let val=s[i][c.id], isP=(i===cp && val===undefined && r<3 && !c.t);
+                    html+=`<td class="score ${val!==undefined?'filled':(isP?'pot':'')}" onclick="sel('${c.id}')">${val!==undefined?val:(isP?calc(c.id,v):'')}</td>`;
+                }
+                html+="</tr>";
+            });
+            document.getElementById('bt').innerHTML=html;
+            calcTotals();
+        }
+        function calcTotals(){
+            for(let i=0;i<2;i++){
+                let u=0; ['1','2','3','4','5','6'].forEach(id=>u+=(s[i][id]||0));
+                s[i]['b']=u>=63?35:0;
+                let t=u+s[i]['b']; cats.filter(c=>!c.t && isNaN(c.id)).forEach(c=>t+=(s[i][c.id]||0));
+                document.querySelectorAll(`tr.total`)[0].children[i+1].innerText=s[i]['b'];
+                document.querySelectorAll(`tr.total`)[1].children[i+1].innerText=t;
+            }
+        }
+    </script>
+</body>
+</html>
